@@ -1,0 +1,211 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- 1. Membuat Struktur GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AutoToolGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 180, 0, 155)
+mainFrame.Position = UDim2.new(0.5, -90, 0.1, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 10)
+frameCorner.Parent = mainFrame
+
+-- Header untuk menggeser GUI (Drag Bar)
+local headerLabel = Instance.new("TextLabel")
+headerLabel.Name = "Header"
+headerLabel.Size = UDim2.new(1, 0, 0, 24)
+headerLabel.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+headerLabel.TextColor3 = Color3.fromRGB(200, 200, 210)
+headerLabel.Font = Enum.Font.GothamBold
+headerLabel.TextSize = 11
+headerLabel.Text = "≡ Auto Tool Controller"
+headerLabel.Parent = mainFrame
+
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim.new(0, 10)
+headerCorner.Parent = headerLabel
+
+-- Tombol On/Off Utama
+local toggleButton = Instance.new("TextButton")
+toggleButton.Name = "ToggleButton"
+toggleButton.Size = UDim2.new(1, -16, 0, 36)
+toggleButton.Position = UDim2.new(0, 8, 0, 30)
+toggleButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Font = Enum.Font.GothamBold
+toggleButton.TextSize = 13
+toggleButton.Text = "Status: OFF"
+toggleButton.Parent = mainFrame
+
+local btnCorner1 = Instance.new("UICorner")
+btnCorner1.CornerRadius = UDim.new(0, 6)
+btnCorner1.Parent = toggleButton
+
+-- Tombol Pemilih Senjata/Tool
+local toolButton = Instance.new("TextButton")
+toolButton.Name = "ToolButton"
+toolButton.Size = UDim2.new(1, -16, 0, 34)
+toolButton.Position = UDim2.new(0, 8, 0, 72)
+toolButton.BackgroundColor3 = Color3.fromRGB(140, 90, 190)
+toolButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toolButton.Font = Enum.Font.GothamSemibold
+toolButton.TextSize = 12
+toolButton.Text = "Tool: RocketLauncher"
+toolButton.Parent = mainFrame
+
+local btnCorner2 = Instance.new("UICorner")
+btnCorner2.CornerRadius = UDim.new(0, 6)
+btnCorner2.Parent = toolButton
+
+-- Tombol Pemilih Mode Target
+local modeButton = Instance.new("TextButton")
+modeButton.Name = "ModeButton"
+modeButton.Size = UDim2.new(1, -16, 0, 34)
+modeButton.Position = UDim2.new(0, 8, 0, 112)
+modeButton.BackgroundColor3 = Color3.fromRGB(60, 110, 190)
+modeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+modeButton.Font = Enum.Font.GothamSemibold
+modeButton.TextSize = 12
+modeButton.Text = "Target: Kursor"
+modeButton.Parent = mainFrame
+
+local btnCorner3 = Instance.new("UICorner")
+btnCorner3.CornerRadius = UDim.new(0, 6)
+btnCorner3.Parent = modeButton
+
+-- 2. Fitur Geser GUI (Draggable untuk PC & HP)
+local dragging = false
+local dragInput, dragStart, startPos
+
+local function updateDrag(input)
+	local delta = input.Position - dragStart
+	mainFrame.Position = UDim2.new(
+		startPos.X.Scale,
+		startPos.X.Offset + delta.X,
+		startPos.Y.Scale,
+		startPos.Y.Offset + delta.Y
+	)
+end
+
+headerLabel.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = mainFrame.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+headerLabel.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		updateDrag(input)
+	end
+end)
+
+-- 3. Daftar Senjata & Pengaturan Target
+local toolList = {"RocketLauncher", "Trowel", "Bomb", "Sword", "SuperBall"}
+local currentToolIndex = 1
+
+local targetModes = {"Kursor", "Kamera", "Koordinat Tetap"}
+local currentModeIndex = 1
+local fixedPos = vector.create(6.282083988189697, 352.5, -19.808366775512695)
+
+local function getTargetPosition()
+	local mode = targetModes[currentModeIndex]
+	
+	if mode == "Kursor" then
+		local hitPos = mouse.Hit.Position
+		return vector.create(hitPos.X, hitPos.Y, hitPos.Z)
+	elseif mode == "Kamera" then
+		local camera = workspace.CurrentCamera
+		if camera then
+			local camPos = camera.CFrame.Position + (camera.CFrame.LookVector * 150)
+			return vector.create(camPos.X, camPos.Y, camPos.Z)
+		end
+	end
+	
+	return fixedPos
+end
+
+-- 4. Logika Eksekusi Utama
+local isActive = false
+local actionConnection = nil
+
+local function executeTool()
+	local character = player.Character
+	if not character then return end
+
+	local selectedToolName = toolList[currentToolIndex]
+	local tool = character:FindFirstChild(selectedToolName)
+	
+	if tool then
+		local fireRemote = tool:FindFirstChild("Fire")
+		if fireRemote and fireRemote:IsA("RemoteEvent") then
+			local args = {
+				getTargetPosition()
+			}
+			fireRemote:FireServer(unpack(args))
+		end
+	end
+end
+
+-- Event Klik Tombol Senjata
+toolButton.MouseButton1Click:Connect(function()
+	currentToolIndex = currentToolIndex + 1
+	if currentToolIndex > #toolList then
+		currentToolIndex = 1
+	end
+	toolButton.Text = "Tool: " .. toolList[currentToolIndex]
+end)
+
+-- Event Klik Tombol Mode Target
+modeButton.MouseButton1Click:Connect(function()
+	currentModeIndex = currentModeIndex + 1
+	if currentModeIndex > #targetModes then
+		currentModeIndex = 1
+	end
+	modeButton.Text = "Target: " .. targetModes[currentModeIndex]
+end)
+
+-- Event Klik Tombol On/Off
+toggleButton.MouseButton1Click:Connect(function()
+	isActive = not isActive
+	
+	if isActive then
+		toggleButton.Text = "Status: ON"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(50, 180, 80)
+		actionConnection = RunService.Heartbeat:Connect(executeTool)
+	else
+		toggleButton.Text = "Status: OFF"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+		if actionConnection then
+			actionConnection:Disconnect()
+			actionConnection = nil
+		end
+	end
+end)
